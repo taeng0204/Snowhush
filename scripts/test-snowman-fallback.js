@@ -12,6 +12,7 @@ const picture = fs.readFileSync(path.join(root, 'Sources/Snowhush/PictureSnow.sw
 const snowman = fs.readFileSync(path.join(root, 'Sources/Snowhush/Snowman.swift'), 'utf8');
 const simulation = fs.readFileSync(path.join(root, 'Sources/Snowhush/SnowSimulation.swift'), 'utf8');
 const fight = fs.readFileSync(path.join(root, 'Sources/Snowhush/SnowballFight.swift'), 'utf8');
+const tracker = fs.readFileSync(path.join(root, 'Sources/Snowhush/WindowTracker.swift'), 'utf8');
 function method(name, source = picture) {
   const start = source.indexOf(name);
   assert(start >= 0, 'missing method ' + name);
@@ -37,6 +38,7 @@ assert(fight.includes('inFrontOfWallpaper: ground?.inFront ?? false'));
 assert(method('func throwBall(', fight).includes('simulation.pictureThrowOrigin(toward: point, screenWidth: screenWidth)'), 'actual player throw must use Dock-aware launch');
 assert(fight.includes('inFrontOfWallpaper: self?.ground?.inFront ?? false'));
 assert(fight.includes('Int(CGWindowLevelForKey(.desktopIconWindow)) + 1'));
+assert.equal((tracker.match(/!WindowOcclusionPolicy\.ignores\(owner:/g) || []).length, 3, 'policy must filter covers, full-screen classification and desktop hit testing');
 const endGround = snowman.indexOf("/// A snowman's pictures");
 assert(endGround > 0);
 const swift = `
@@ -44,6 +46,7 @@ import AppKit
 import Metal
 import QuartzCore
 import simd
+${method('enum WindowOcclusionPolicy', tracker)}
 struct DesktopCoverDiagnostic { let frame: CGRect; let owner: String; let id: CGWindowID }
 struct WallpaperLight { var width: Int; var height: Int; var cell: Int; var pixels: Data }
 struct WallpaperTerrain { var width: Int; var height: Int; var cell: Int; var near: Data; var far: Float; var close: Float }
@@ -316,6 +319,41 @@ do {
     assert(window.pictureBalls.isEmpty && window.shatters == 1)
     assert(SnowballDiagnostics.messages.count == 1 && SnowballDiagnostics.messages[0].contains("covers=["))
     print("PASS: Dock negative reproducer, actual along=.3 crossing fraction=\\(crossingFraction), old position=\\(exact.placement.0), fixed origin=\\(start), clear path/landing, no-Dock/hidden/away/offset defaults, half-size margin and app-window collisions")
+}
+// Runtime witness: Cua Driver's full-screen canvas was the sole colliding rectangle.
+do {
+    struct Cover { let owner: String; let rect: SIMD4<Float> }
+    let observed = [
+        Cover(owner: "System Settings", rect: SIMD4(26, 291, 766, 930)),
+        Cover(owner: "Finder", rect: SIMD4(723, 439, 1643, 875)),
+        Cover(owner: "KakaoTalk", rect: SIMD4(8, 416, 408, 1056)),
+        Cover(owner: "KakaoTalk", rect: SIMD4(420, 463, 802, 1056)),
+        Cover(owner: "Cua Driver", rect: SIMD4(0, 0, 1710, 1107))
+    ]
+    for helper in ["Cua Driver", "Window Server", "CursorUIViewService"] { assert(WindowOcclusionPolicy.ignores(owner: helper)) }
+    for owner: String? in [nil, "Finder", "Dock", "System Settings", "KakaoTalk", "Cua Driver Settings"] { assert(!WindowOcclusionPolicy.ignores(owner: owner)) }
+    let from = SIMD2<Float>(783.89124, -30), target = SIMD2<Float>(651.83203, 175.69531)
+    let old = BallHarness(); old.windowFrames = observed.map { $0.rect }
+    old.throwIntoPicture(from: from, to: target, near: 0.6, size: 10, inFrontOfWallpaper: true) { _ in assertionFailure("false cover must stop old ball"); return true }
+    old.throwSnowballs(dt: old.pictureBalls[0].duration * 0.2)
+    assert(old.shatters == 1 && old.pictureBalls.isEmpty)
+    let fixed = BallHarness()
+    fixed.windowFrames = observed.filter { !WindowOcclusionPolicy.ignores(owner: $0.owner) }.map { $0.rect }
+    assert(fixed.windowFrames.count == 4)
+    var landed = false
+    fixed.throwIntoPicture(from: from, to: target, near: 0.6, size: 10, inFrontOfWallpaper: true) { p in assert(p == target); landed = true; return true }
+    let dt = fixed.pictureBalls[0].duration / 120
+    while !fixed.pictureBalls.isEmpty {
+        assert(!fixed.render().isEmpty)
+        fixed.throwSnowballs(dt: dt)
+    }
+    assert(landed && fixed.shatters == 0)
+    let real = BallHarness()
+    real.windowFrames = [SIMD4(0, 0, 1710, 1107)]
+    real.throwIntoPicture(from: from, to: target, near: 0.6, size: 10) { _ in assertionFailure("real window must still collide"); return true }
+    real.throwSnowballs(dt: real.pictureBalls[0].duration * 0.2)
+    assert(real.shatters == 1)
+    print("PASS: observed Cua Driver full-screen collision reproduced; exact owner filter restores visible flight/landing while real app windows remain solid")
 }
 if let device = MTLCreateSystemDefaultDevice() {
     let h = Harness(device), d = h.current!

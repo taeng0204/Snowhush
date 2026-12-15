@@ -1,4 +1,4 @@
-# Snowhush Friends 0.15.1-friends.3
+# Snowhush Friends 0.15.1-friends.4
 
 Noncommercial community fork of https://github.com/mbezruchko/Snowhush
 Source and releases: https://github.com/taeng0204/Snowhush
@@ -23,6 +23,14 @@ Source and releases: https://github.com/taeng0204/Snowhush
 6. 멀티플레이 상대는 macOS 주 디스플레이에 표시됩니다. 빈 보조 모니터가 아니라 주 디스플레이를 확인하세요.
 
 Both players should run this build. Enable Deep Interaction, invite a friend, then join from the clipboard in Snowhush Friends. Command-click a snowman on the main display. Joining a room alone does not mean a peer has connected; check that the other player appears in the menu.
+
+## friends.4 변경 사항
+
+- 실제 로컬 진단 기록에서 `Cua Driver`의 화면 전체 투명 보조 창이 눈덩이의 유일한 충돌 영역으로 잡힌 것을 확인
+- `Cua Driver`만 알려진 비콘텐츠 보조 창으로 제외. 일반 앱 창과 Dock의 가림·충돌은 유지하며 전체 화면 창을 일괄 무시하지 않음
+- 가림 목록, 전체 화면 판정, 바탕화면 히트 테스트에 같은 제외 정책 사용
+- 기록된 실제 좌표로 이전 조기 파괴와 수정 후 착지를 CPU 테스트로 재현. 새 실행파일의 사용자 화면 재시험은 별도 필요
+- 보조 앱이나 시스템 설정을 종료·변경하지 않음
 
 ## friends.3 변경 사항
 

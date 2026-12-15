@@ -1,6 +1,17 @@
 import AppKit
 import Carbon.HIToolbox
 
+/// Non-content helper canvases must not become solid walls from their bounding rectangles.
+/// Cua Driver exposes a click-through, screen-sized layer-zero canvas on the main display.
+enum WindowOcclusionPolicy {
+    static func ignores(owner: String?) -> Bool {
+        switch owner ?? "" {
+        case "Window Server", "CursorUIViewService", "Cua Driver": return true
+        default: return false
+        }
+    }
+}
+
 struct WindowUpdate {
     let surfaces: [WindowSurface]
     /// Seconds since the previous poll.
@@ -73,8 +84,6 @@ final class WindowTracker {
     private var widgetHosts: [Int32: Bool] = [:]
     /// Whether each process seen with a window above the normal layer is the one that shows Picture in Picture.
     private var pipHosts: [Int32: Bool] = [:]
-    /// CursorUIViewService draws the input source badge next to the text caret.
-    private let ignoredOwners: Set<String> = ["Window Server", "CursorUIViewService"]
     /// The Dock's windows (the Dock itself, the ⌘Tab switcher) hide snow behind them but don't collect any.
     private let coverOnlyOwners: Set<String> = ["Dock"]
     private var previous: [WindowSurface] = []
@@ -474,7 +483,7 @@ final class WindowTracker {
     /// server still reports it out.
     private func fullScreenApps(in list: [ListedWindow]) -> (share: CGFloat, hidesDock: Bool) {
         let candidates = list.compactMap { entry -> (id: CGWindowID, bounds: CGRect)? in
-            guard entry.layer == 0, let id = entry.id, let bounds = entry.bounds, fillsScreen(bounds) else { return nil }
+            guard entry.layer == 0, !WindowOcclusionPolicy.ignores(owner: entry.owner), let id = entry.id, let bounds = entry.bounds, fillsScreen(bounds) else { return nil }
             return (id, bounds)
         }
         guard !candidates.isEmpty, let fullScreen = Spaces.fullScreen(), !fullScreen.isEmpty else { return (0, false) }
@@ -577,7 +586,7 @@ final class WindowTracker {
                   let layer = entry.layer, layer >= 0 || isWidget(pid: pid, layer: layer), layer < maxLayer,
                   var bounds = entry.bounds,
                   let alpha = entry.alpha, alpha > 0.3,
-                  !ignoredOwners.contains(entry.owner ?? "")
+                  !WindowOcclusionPolicy.ignores(owner: entry.owner)
             else { continue }
             let id = entry.id ?? 0
             fresh[id] = alpha
@@ -1096,7 +1105,7 @@ enum Marquee {
         let own = ProcessInfo.processInfo.processIdentifier
         let windows = ListedWindow.all(in: CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID))
         guard let hit = windows.first(where: { window in
-            window.pid != own && window.owner != "Window Server" && (window.alpha ?? 0) > 0 && window.bounds?.contains(point) == true
+            window.pid != own && !WindowOcclusionPolicy.ignores(owner: window.owner) && (window.alpha ?? 0) > 0 && window.bounds?.contains(point) == true
         }), let layer = hit.layer else { return false }
         return (layer == desktopIconLevel && hit.owner == "Finder") || layer <= desktopLevel
     }
