@@ -640,7 +640,7 @@ final class WindowTracker {
                 if displays.spanning {
                     if layer < dockLevel && !fading {
                         windows.append(frame)
-                        diagnostics.append(DesktopCoverDiagnostic(frame: frame, owner: owner, id: id))
+                        diagnostics.append(DesktopCoverDiagnostic(frame: frame, owner: entry.owner ?? "", id: id))
                     }
                     blockers.append(frame)
                 }
@@ -653,7 +653,7 @@ final class WindowTracker {
 
             if layer < dockLevel && !fading {
                 windows.append(frame)
-                diagnostics.append(DesktopCoverDiagnostic(frame: frame, owner: owner, id: id))
+                diagnostics.append(DesktopCoverDiagnostic(frame: frame, owner: entry.owner ?? "", id: id))
             }
             if layer == 0 && !fading && id != 0 { frames[id] = frame }
             let coverOnly = coverOnlyOwners.contains(owner) && !shelf
