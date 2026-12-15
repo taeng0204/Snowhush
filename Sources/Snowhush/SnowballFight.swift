@@ -386,7 +386,8 @@ final class SnowballFight {
     /// click, near six times.
     func throwBall(at point: SIMD2<Float>, near: Float, size: Float, screenWidth: Float) {
         guard let simulation else { return }
-        let start = SIMD2(screenWidth * 0.5 + (point.x - screenWidth * 0.5) * 0.35, -30)
+        let start = simulation.pictureThrowOrigin(toward: point, screenWidth: screenWidth)
+        SnowballDiagnostics.record("picture-ball launch start=\(start) target=\(point) covers=\(simulation.desktopCovers)")
         Self.throwsMade += 1
         let now = CACurrentMediaTime()
         heat *= exp(-Float(now - heatAt) / 1.5)

@@ -34,6 +34,7 @@ assert(fight.includes('self?.clicked(NSEvent.mouseLocation, false)'));
 assert(fight.includes('ClickCatcher(frame: frame) { [weak self] in self?.clicked(NSEvent.mouseLocation, true) }'));
 assert(picture.includes('self?.clicked(at: $0, trustedDesktop: $1)'));
 assert(fight.includes('inFrontOfWallpaper: ground?.inFront ?? false'));
+assert(method('func throwBall(', fight).includes('simulation.pictureThrowOrigin(toward: point, screenWidth: screenWidth)'), 'actual player throw must use Dock-aware launch');
 assert(fight.includes('inFrontOfWallpaper: self?.ground?.inFront ?? false'));
 assert(fight.includes('Int(CGWindowLevelForKey(.desktopIconWindow)) + 1'));
 const endGround = snowman.indexOf("/// A snowman's pictures");
@@ -43,6 +44,7 @@ import AppKit
 import Metal
 import QuartzCore
 import simd
+struct DesktopCoverDiagnostic { let frame: CGRect; let owner: String; let id: CGWindowID }
 struct WallpaperLight { var width: Int; var height: Int; var cell: Int; var pixels: Data }
 struct WallpaperTerrain { var width: Int; var height: Int; var cell: Int; var near: Data; var far: Float; var close: Float }
 struct WallpaperRelief { var width: Int; var height: Int; var cell: Int; var hold: Data; var near: Data }
@@ -69,6 +71,7 @@ final class Harness {
     var wanted = true; var depth = true; var active = true; var loaded: Int?
     var displayID = CGMainDisplayID(); let renderer = Renderer(); let simulation = Simulation()
     var fallbackRelief: MTLTexture?; var fight: Fight?
+    var windowCoverDiagnostics: [DesktopCoverDiagnostic] = []
     init(_ device: MTLDevice? = nil) { self.device = device }
     func makeFight() -> Fight { if let fight { return fight }; let f = Fight(); fight = f; return f }
     func endFight() { fight = nil; simulation.keepsAwake = false }
@@ -157,12 +160,29 @@ do {
 ${method('private struct PictureBall', simulation)}
 ${method('struct Sprite', simulation)}
 ${method('private func smoothstep(', simulation)}
+enum SnowballDiagnostics {
+    static var messages: [String] = []
+    static func record(_ message: String) { messages.append(message) }
+}
+struct BallLayer {
+    var origin: SIMD2<Float>
+    var width: Float
+    var isDock: Bool = true
+}
 final class BallHarness {
+    var layers: [BallLayer] = []
+    var windowFrames: [SIMD4<Float>] = []
+    ${method('var desktopCovers:', simulation)}
+    ${method('func pictureThrowOrigin(', simulation)}
     var pictureBalls: [PictureBall] = []
     var snowballs: [(from: SIMD2<Float>, to: SIMD2<Float>, age: Float, start: Float, flight: Float)] = []
     var terrainSpan = (far: Float(0.2), close: Float(1))
-    var blocked = false; var shatters = 0; var splattedNear: Float?
-    func covered(_ point: SIMD2<Float>) -> Bool { blocked }
+    var blocked: Bool {
+        get { !windowFrames.isEmpty }
+        set { windowFrames = newValue ? [SIMD4(-100000, -100000, 100000, 100000)] : [] }
+    }
+    var shatters = 0; var splattedNear: Float?
+    ${method('private func covered(_ point:', simulation)}
     func stirred() {}
     func shatter(at point: SIMD2<Float>, scale: Float = 1, jolts: Bool = true) { shatters += 1 }
     func splat(_ ball: PictureBall) { splattedNear = ball.near }
@@ -208,6 +228,95 @@ do {
     assert(h.shatters == 1 && h.pictureBalls.isEmpty && !landed)
 }
 print("PASS: visual-only flag/default, sprite scene=-1, unchanged depth/trajectory/duration/landing, window-cover render and collision guards")
+// Exact source geometry: primary-display launch goes through the Dock before reaching a target above it.
+// Along is nonlinear; the .3 crossing occurs near 19% of duration, NOT at age/duration == .3.
+do {
+    let target = SIMD2<Float>(800, 100), screenWidth: Float = 1440
+    let oldStart = SIMD2<Float>(screenWidth * 0.5 + (target.x - screenWidth * 0.5) * 0.35, -30)
+    let dock = BallLayer(origin: SIMD2(400, 66), width: 640)
+    let crossingFraction: Float = 1 - pow(Float(0.7), 1 / Float(1.7))
+    assert(crossingFraction > 0.18 && crossingFraction < 0.20)
+    let old = BallHarness(); old.layers = [dock]
+    var oldLanded = false
+    old.throwIntoPicture(from: oldStart, to: target, near: 0.6, size: 10) { _ in oldLanded = true; return true }
+    let oldBall = old.pictureBalls[0]
+    let duration = oldBall.duration
+    var exact = oldBall; exact.age = duration * crossingFraction
+    assert(abs(exact.along - 0.3) < 0.00001)
+    assert(old.covered(exact.placement.0) && target.y > dock.origin.y)
+    let before = duration * (crossingFraction - 0.0001)
+    let after = duration * (crossingFraction + 0.0001)
+    SnowballDiagnostics.messages = []
+    old.throwSnowballs(dt: before)
+    assert(old.pictureBalls.count == 1 && !old.pictureBalls[0].crossed && old.pictureBalls[0].along < 0.3)
+    assert(SnowballDiagnostics.messages.isEmpty)
+    old.throwSnowballs(dt: after - before)
+    assert(old.pictureBalls.isEmpty && old.shatters == 1 && !oldLanded)
+    assert(SnowballDiagnostics.messages.count == 1)
+    assert(SnowballDiagnostics.messages[0].contains("position=") && SnowballDiagnostics.messages[0].contains("covers=[SIMD4<Float>(400.0, 0.0, 1040.0, 66.0)]"))
+
+    let fixed = BallHarness(); fixed.layers = [dock]
+    let start = fixed.pictureThrowOrigin(toward: target, screenWidth: screenWidth)
+    assert(start == SIMD2<Float>(oldStart.x, 97))
+    var fixedLanded = false
+    fixed.throwIntoPicture(from: start, to: target, near: 0.6, size: 10) { p in assert(p == target); fixedLanded = true; return true }
+    assert(fixed.pictureBalls[0].duration == duration)
+    SnowballDiagnostics.messages = []
+    fixed.throwSnowballs(dt: before)
+    assert(!fixed.pictureBalls[0].crossed)
+    fixed.throwSnowballs(dt: after - before)
+    assert(fixed.pictureBalls.count == 1 && fixed.pictureBalls[0].crossed && fixed.pictureBalls[0].along >= 0.3)
+    assert(!fixed.covered(fixed.pictureBalls[0].placement.0))
+    while !fixed.pictureBalls.isEmpty {
+        assert(!fixed.covered(fixed.pictureBalls[0].placement.0))
+        fixed.throwSnowballs(dt: duration / 120)
+    }
+    assert(fixedLanded && fixed.shatters == 0 && SnowballDiagnostics.messages.isEmpty)
+
+    // No Dock, hidden/off-screen Dock, or a Dock away from launch preserves the original start and flight.
+    for layers in [[BallLayer](), [BallLayer(origin: SIMD2(400, 0), width: 640)], [BallLayer(origin: SIMD2(400, -46), width: 640)], [BallLayer(origin: SIMD2(0, 66), width: 100)], [BallLayer(origin: SIMD2(1500, 66), width: 640)], [BallLayer(origin: SIMD2(400, 66), width: 0)], [BallLayer(origin: SIMD2(400, 66), width: 640, isDock: false)]] {
+        let h = BallHarness(); h.layers = layers
+        let unchanged = h.pictureThrowOrigin(toward: target, screenWidth: screenWidth)
+        assert(unchanged == oldStart)
+        h.throwIntoPicture(from: unchanged, to: target, near: 0.6, size: 10) { _ in true }
+        var baseline = oldBall
+        assert(h.pictureBalls[0].from == baseline.from && h.pictureBalls[0].duration == duration)
+        for fraction: Float in [0, crossingFraction, 0.3, 0.5, 1] {
+            baseline.age = duration * fraction; h.pictureBalls[0].age = baseline.age
+            let a = baseline.placement, b = h.pictureBalls[0].placement
+            assert(a.0 == b.0 && a.1 == b.1 && a.2 == b.2)
+        }
+    }
+    // Half the initial diameter expands horizontal intersection, including its edge.
+    let edge = BallHarness(); edge.layers = [BallLayer(origin: SIMD2(oldStart.x + 23, 66), width: 50)]
+    assert(edge.pictureThrowOrigin(toward: target, screenWidth: screenWidth).y == 97)
+    edge.layers[0].origin.x += 0.01
+    assert(edge.pictureThrowOrigin(toward: target, screenWidth: screenWidth) == oldStart)
+    edge.layers = [dock]
+    assert(edge.pictureThrowOrigin(toward: target, screenWidth: screenWidth, startSize: 70).y == 109)
+
+    // A negative/offset global display origin is removed once, not mixed into local Dock geometry.
+    let frame = CGRect(x: -1440, y: 200, width: 1440, height: 900)
+    let globalDock = CGRect(x: frame.minX + 400, y: frame.minY, width: 640, height: 66)
+    let local = BallHarness()
+    local.layers = [BallLayer(origin: SIMD2(Float(globalDock.minX - frame.minX), Float(globalDock.maxY - frame.minY)), width: Float(globalDock.width))]
+    let globalTarget = CGPoint(x: frame.minX + 800, y: frame.minY + 100)
+    let localTarget = SIMD2<Float>(Float(globalTarget.x - frame.minX), Float(globalTarget.y - frame.minY))
+    assert(local.pictureThrowOrigin(toward: localTarget, screenWidth: Float(frame.width)) == start)
+
+    // Fix launch only: a real app window at the crossing still destroys the ball and logs its matching rect.
+    let window = BallHarness(); window.layers = [dock]
+    window.throwIntoPicture(from: start, to: target, near: 0.6, size: 10) { _ in assertionFailure("window must stop flight"); return true }
+    var probe = window.pictureBalls[0]; probe.age = after
+    let p = probe.placement.0
+    let rect = SIMD4(p.x - 10, p.y - 10, p.x + 10, p.y + 10)
+    window.windowFrames = [rect]
+    SnowballDiagnostics.messages = []
+    window.throwSnowballs(dt: after)
+    assert(window.pictureBalls.isEmpty && window.shatters == 1)
+    assert(SnowballDiagnostics.messages.count == 1 && SnowballDiagnostics.messages[0].contains("covers=["))
+    print("PASS: Dock negative reproducer, actual along=.3 crossing fraction=\\(crossingFraction), old position=\\(exact.placement.0), fixed origin=\\(start), clear path/landing, no-Dock/hidden/away/offset defaults, half-size margin and app-window collisions")
+}
 if let device = MTLCreateSystemDefaultDevice() {
     let h = Harness(device), d = h.current!
     let first = h.fightGround(on: d)

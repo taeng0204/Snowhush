@@ -152,6 +152,7 @@ final class WindowTracker {
     /// Every app window on the screen at the last poll, in overlay coordinates, those filling it or too tall to
     /// carry snow too.
     private(set) var covers: [CGRect] = []
+    private(set) var coverDiagnostics: [DesktopCoverDiagnostic] = []
     /// Windows carrying snow here at the last poll that have moved on to another display since.
     private var handed: [CGWindowID: CGDirectDisplayID] = [:]
     private var cards: [CGWindowID: (bounds: CGRect, card: Bool)] = [:]
@@ -326,6 +327,7 @@ final class WindowTracker {
         windowFrames = [:]
         watched = nil
         covers = []
+        coverDiagnostics = []
     }
 
     /// Whether the watched window left the place the last poll found it, by a look at it alone: a fraction of the
@@ -554,6 +556,7 @@ final class WindowTracker {
         var fresh: [CGWindowID: Double] = [:]
         var panels: [CGWindowID: CFTimeInterval] = [:]
         var windows: [CGRect] = []
+        var diagnostics: [DesktopCoverDiagnostic] = []
         var frames: [CGWindowID: CGRect] = [:]
         var checked: [CGWindowID: (bounds: CGRect, card: Bool)] = [:]
         exposing = false
@@ -564,6 +567,7 @@ final class WindowTracker {
             alphas = fresh
             panelsShownAt = panels
             covers = exposing ? [] : windows
+            coverDiagnostics = exposing ? [] : diagnostics
             windowFrames = frames
             cards = checked
         }
@@ -634,7 +638,10 @@ final class WindowTracker {
             if !shelf, let display, let owner = displays.owner(of: id, bounds: bounds, now: now), owner != display {
                 handed[id] = owner
                 if displays.spanning {
-                    if layer < dockLevel && !fading { windows.append(frame) }
+                    if layer < dockLevel && !fading {
+                        windows.append(frame)
+                        diagnostics.append(DesktopCoverDiagnostic(frame: frame, owner: owner, id: id))
+                    }
                     blockers.append(frame)
                 }
                 continue
@@ -644,7 +651,10 @@ final class WindowTracker {
             let onScreen = frame.maxX > 0 && frame.minX < screen.width && frame.maxY > 0
             let fills = fillsScreen(bounds)
 
-            if layer < dockLevel && !fading { windows.append(frame) }
+            if layer < dockLevel && !fading {
+                windows.append(frame)
+                diagnostics.append(DesktopCoverDiagnostic(frame: frame, owner: owner, id: id))
+            }
             if layer == 0 && !fading && id != 0 { frames[id] = frame }
             let coverOnly = coverOnlyOwners.contains(owner) && !shelf
             let kind: Surfaces = shelf ? .dock : layer < 0 ? .widgets : .windows

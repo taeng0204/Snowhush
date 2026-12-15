@@ -1,4 +1,4 @@
-# Snowhush Friends 0.15.1-friends.2
+# Snowhush Friends 0.15.1-friends.3
 
 Noncommercial community fork of https://github.com/mbezruchko/Snowhush
 Source and releases: https://github.com/taeng0204/Snowhush
@@ -23,6 +23,14 @@ Source and releases: https://github.com/taeng0204/Snowhush
 6. 멀티플레이 상대는 macOS 주 디스플레이에 표시됩니다. 빈 보조 모니터가 아니라 주 디스플레이를 확인하세요.
 
 Both players should run this build. Enable Deep Interaction, invite a friend, then join from the clipboard in Snowhush Friends. Command-click a snowman on the main display. Joining a room alone does not mean a peer has connected; check that the other player appears in the menu.
+
+## friends.3 변경 사항
+
+- 눈덩이가 화면 아래에서 출발해 Dock에 조기 충돌하는 코드 경로를 CPU 테스트로 재현하고 수정
+- 출발점에 Dock이 있으면 공의 반지름과 여유 공간만큼 Dock 위에서 출발. 일반 창 충돌 판정은 유지
+- Dock이 없거나 숨겨졌거나 출발점과 떨어져 있으면 기존 궤적 유지
+- 로컬 진단 기록: `~/Library/Logs/SnowhushFriends/snowball.log`. 클릭 승인/거부, 출발점, 충돌 위치, 창 소유 앱과 영역만 기록. 창 제목·스크린샷·친구 이름·방 ID는 저장하거나 전송하지 않음. 두 파일 합계 약 512KB로 순환
+- 실제 사용자 GUI에서 원인을 확정한 것은 아님. 이 실행 환경은 WindowServer·프로세스 조회가 차단되어 현재 Dock/창 위치를 읽지 못함
 
 ## friends.2 변경 사항
 

@@ -103,6 +103,7 @@ final class PictureSnow {
     private unowned let simulation: SnowSimulation
     private let displayID: CGDirectDisplayID
     private var screen: NSScreen
+    var windowCoverDiagnostics: [DesktopCoverDiagnostic] = []
     /// The desktops shown so far, by their Space; under 0 the one for every Space, when Spaces can't be told apart.
     private var desktops: [UInt64: Desktop] = [:]
     private weak var current: Desktop?
@@ -418,12 +419,20 @@ final class PictureSnow {
 
     /// A Command-click: over the wallpaper shown, where nothing is in front of it, a snowball goes into the picture.
     private func clicked(at mouse: NSPoint, trustedDesktop: Bool = false) {
-        guard let desktop = current, let fight, screen.visibleFrame.contains(mouse) else { return }
+        guard let desktop = current, let fight, screen.visibleFrame.contains(mouse) else {
+            SnowballDiagnostics.record("click rejected display=\(displayID) missingStateOrOutsideVisibleFrame trusted=\(trustedDesktop) mouse=\(mouse)")
+            return
+        }
         let ground = fightGround(on: desktop)
         let frame = screen.frame
         let point = SIMD2(Float(mouse.x - frame.minX), Float(mouse.y - frame.minY))
         // Only a genuine catcher delivery proves no normal window received the click. Global events do not.
-        guard trustedDesktop || !simulation.windowFrames.contains(where: { point.x >= $0.x && point.x <= $0.z && point.y >= $0.y && point.y <= $0.w }) else { return }
+        let coverReport = windowCoverDiagnostics.map { "\($0.owner)#\($0.id):\(NSStringFromRect($0.frame))" }.joined(separator: ";")
+        guard trustedDesktop || !simulation.windowFrames.contains(where: { point.x >= $0.x && point.x <= $0.z && point.y >= $0.y && point.y <= $0.w }) else {
+            SnowballDiagnostics.record("click rejected display=\(displayID) covered point=\(point) covers=[\(coverReport)]")
+            return
+        }
+        SnowballDiagnostics.record("click accepted display=\(displayID) main=\(displayID == CGMainDisplayID()) trusted=\(trustedDesktop) point=\(point) covers=[\(coverReport)]")
         let near: Float
         if let figure = fight.figure(at: point) {
             near = figure.near

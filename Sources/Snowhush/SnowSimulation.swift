@@ -2964,6 +2964,8 @@ final class SnowSimulation {
                 pictureBalls[i].crossed = true
                 let (position, size, _) = pictureBalls[i].placement
                 if covered(position) {
+                    let covers = desktopCovers.filter { position.x >= $0.x && position.x <= $0.z && position.y >= $0.y && position.y <= $0.w }
+                    SnowballDiagnostics.record("picture-ball collision position=\(position) covers=\(covers)")
                     pictureBalls.remove(at: i)
                     shatter(at: position, scale: min(max(size / 70, 0.3), 0.6), jolts: false)
                     i -= 1
@@ -2989,6 +2991,19 @@ final class SnowSimulation {
     /// How far off `near` is in the picture, 0 nearest to 1 farthest.
     private func farness(_ near: Float) -> Float {
         1 - min(max((near - terrainSpan.far) / max(terrainSpan.close - terrainSpan.far, 0.01), 0), 1)
+    }
+
+    /// Launches in display-local coordinates, above a Dock shelf intersecting the ball's initial width.
+    /// Keep the original horizontal aim and off-screen start everywhere else; normal windows still stop flight.
+    func pictureThrowOrigin(toward point: SIMD2<Float>, screenWidth: Float, startSize: Float = 46) -> SIMD2<Float> {
+        var start = SIMD2(screenWidth * 0.5 + (point.x - screenWidth * 0.5) * 0.35, -30)
+        let halfSize = startSize * 0.5
+        for dock in layers where dock.isDock && dock.origin.y > 0 && dock.width > 0 {
+            if start.x + halfSize >= dock.origin.x && start.x - halfSize <= dock.origin.x + dock.width {
+                start.y = max(start.y, dock.origin.y + halfSize + 8)
+            }
+        }
+        return start
     }
 
     /// Throws a snowball from in front of the screen into the picture, at `point` where the picture is `near`, where

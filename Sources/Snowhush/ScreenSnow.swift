@@ -163,6 +163,7 @@ final class ScreenSnow {
             forgetClosed(now: now)
             for (id, display) in update?.handed ?? [:] { displays.hand(id, from: self, to: display) }
             self.simulation.windowFrames = tracker.covers.map { SIMD4(Float($0.minX), Float($0.minY), Float($0.maxX), Float($0.maxY)) }
+            self.picture?.windowCoverDiagnostics = tracker.coverDiagnostics
             return update
         }
         renderer.borrowedSnow = { [unowned self] in
