@@ -7,8 +7,8 @@ Source and releases: https://github.com/taeng0204/Snowhush
 
 - macOS 14 이상, Apple Silicon과 Intel 공용 / macOS 14+, universal arm64 + x86_64
 - 원본 Snowhush를 먼저 완전히 종료하세요. 두 앱을 동시에 실행하지 마세요.
-- DMG를 열고 **Snowhush Friends.app**을 **Applications**로 드래그하세요.
-- 또는 ZIP을 풀고 앱을 Applications에 복사하세요.
+- **ZIP을 풀고 Snowhush Friends.app을 Applications에 복사하세요.**
+- DMG가 제공되는 환경에서는 DMG를 열고 앱을 Applications로 드래그해도 됩니다.
 - 수정본은 별도 앱 ID를 사용하므로 원본 설정을 변경하지 않습니다.
 - 이 앱은 ad-hoc 서명된 커뮤니티 빌드이며 Apple 공증을 받지 않았습니다. macOS가 실행을 차단하면, 다운로드 출처와 SHA-256을 확인한 다음 **시스템 설정 → 개인정보 보호 및 보안 → 그래도 열기**를 사용하세요. 보안 기능을 전체 해제할 필요는 없습니다.
 - Quit the original Snowhush first; do not run both versions at once. Drag the app to Applications. This community build is ad-hoc signed, not Apple-notarized. If blocked, verify the source/checksum and use System Settings → Privacy & Security → Open Anyway. Do not disable Gatekeeper globally.

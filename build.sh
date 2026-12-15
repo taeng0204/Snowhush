@@ -8,7 +8,8 @@ minimum=$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' Resources/I
 
 # The rooms for snowball fights between friends: iroh, from net/, for both architectures in one library.
 for target in aarch64-apple-darwin x86_64-apple-darwin; do
-    MACOSX_DEPLOYMENT_TARGET="$minimum" cargo build --quiet --release --manifest-path net/Cargo.toml --target "$target"
+    # cc-rs tracks CFLAGS, unlike cached C objects made before deployment-target changes.
+    CFLAGS="${CFLAGS:-} -mmacosx-version-min=$minimum" MACOSX_DEPLOYMENT_TARGET="$minimum" cargo build --quiet --release --manifest-path net/Cargo.toml --target "$target"
 done
 mkdir -p build/net
 lipo -create net/target/{aarch64,x86_64}-apple-darwin/release/libsnowhush_net.a -output build/net/libsnowhush_net.a
