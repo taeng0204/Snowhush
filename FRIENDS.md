@@ -1,4 +1,4 @@
-# Snowhush Friends 0.15.1-friends.1
+# Snowhush Friends 0.15.1-friends.2
 
 Noncommercial community fork of https://github.com/mbezruchko/Snowhush
 Source and releases: https://github.com/taeng0204/Snowhush
@@ -23,6 +23,13 @@ Source and releases: https://github.com/taeng0204/Snowhush
 6. 멀티플레이 상대는 macOS 주 디스플레이에 표시됩니다. 빈 보조 모니터가 아니라 주 디스플레이를 확인하세요.
 
 Both players should run this build. Enable Deep Interaction, invite a friend, then join from the clipboard in Snowhush Friends. Command-click a snowman on the main display. Joining a room alone does not mean a peer has connected; check that the other player appears in the menu.
+
+## friends.2 변경 사항
+
+- 화면 아래 대체 눈사람을 논리 좌표 기준 최소 96pt, 최대 128pt로 확대
+- 대체 눈사람을 향한 눈덩이에도 배경 앞 표시를 적용하여 배경 깊이 분석에 가려지지 않도록 수정
+- 실제 바탕화면 입력 패널에서 받은 Command-click은 오래된 창 가림 목록으로 취소하지 않도록 분리. 다른 앱의 클릭은 기존 가림 검사 유지
+- 메인 모니터의 실제 증상을 재현해 확인한 것은 아니며, 코드에서 확인한 불일치와 취약한 경로를 보완한 버전
 
 ## 수정 범위 / Scope
 
