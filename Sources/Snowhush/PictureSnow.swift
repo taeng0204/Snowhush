@@ -405,7 +405,7 @@ final class PictureSnow {
     private func makeFight() -> SnowballFight {
         if let fight { return fight }
         let fight = SnowballFight(device: device, simulation: simulation)
-        fight.clicked = { [weak self] in self?.clicked(at: $0) }
+        fight.clicked = { [weak self] in self?.clicked(at: $0, trustedDesktop: $1) }
         self.fight = fight
         return fight
     }
@@ -417,12 +417,13 @@ final class PictureSnow {
     }
 
     /// A Command-click: over the wallpaper shown, where nothing is in front of it, a snowball goes into the picture.
-    private func clicked(at mouse: NSPoint) {
+    private func clicked(at mouse: NSPoint, trustedDesktop: Bool = false) {
         guard let desktop = current, let fight, screen.visibleFrame.contains(mouse) else { return }
         let ground = fightGround(on: desktop)
         let frame = screen.frame
         let point = SIMD2(Float(mouse.x - frame.minX), Float(mouse.y - frame.minY))
-        guard !simulation.windowFrames.contains(where: { point.x >= $0.x && point.x <= $0.z && point.y >= $0.y && point.y <= $0.w }) else { return }
+        // Only a genuine catcher delivery proves no normal window received the click. Global events do not.
+        guard trustedDesktop || !simulation.windowFrames.contains(where: { point.x >= $0.x && point.x <= $0.z && point.y >= $0.y && point.y <= $0.w }) else { return }
         let near: Float
         if let figure = fight.figure(at: point) {
             near = figure.near

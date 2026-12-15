@@ -139,7 +139,9 @@ struct SnowmanGround {
 
     /// How tall a snowman stands, in points, as near as `near`: the farther off, the smaller.
     func height(near: Float) -> Float {
-        (16 + 93 * pow(nearness(near), 1.35)) * screen.y / 1440
+        // The desktop strip is an overlay in logical points, not a distant figure or a pixel-sized sprite.
+        if inFront { return min(max(screen.y * 0.1, 96), 128) }
+        return (16 + 93 * pow(nearness(near), 1.35)) * screen.y / 1440
     }
 
     func walkable(_ cell: SIMD2<Int>) -> Bool {

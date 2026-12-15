@@ -245,6 +245,8 @@ private struct PictureBall {
     let from: SIMD2<Float>
     let to: SIMD2<Float>
     let near: Float
+    /// Visual only: bypass wallpaper lighting/occlusion, keeping actual depth for flight and collisions.
+    let inFrontOfWallpaper: Bool
     let start: Float
     let end: Float
     let duration: Float
@@ -270,7 +272,7 @@ private struct PictureBall {
         let position = from + (to - from) * along + SIMD2(0, sin(along * .pi) * rise * (1 - 0.4 * t))
         let size = 1 / (1 / start + (1 / end - 1 / start) * along)
         // In front of the whole picture while it is near the screen, at its own depth by the time it comes down.
-        let scene = 1 - (1 - near) * smoothstep(0.35, 1, along)
+        let scene: Float = inFrontOfWallpaper ? -1 : 1 - (1 - near) * smoothstep(0.35, 1, along)
         return (position, size, scene)
     }
 }
@@ -2992,13 +2994,13 @@ final class SnowSimulation {
     /// Throws a snowball from in front of the screen into the picture, at `point` where the picture is `near`, where
     /// it is `size` across when it gets there. `landed` is told where it came down and says whether it hit something;
     /// if not, it bursts on whatever is there.
-    func throwIntoPicture(from start: SIMD2<Float>, to point: SIMD2<Float>, near: Float, size: Float, startSize: Float = 46, from origin: Float? = nil,
+    func throwIntoPicture(from start: SIMD2<Float>, to point: SIMD2<Float>, near: Float, size: Float, startSize: Float = 46, from origin: Float? = nil, inFrontOfWallpaper: Bool = false,
                           landed: @escaping (SIMD2<Float>) -> Bool) {
         // The farther it has to go, the longer it flies: from in front of the screen by how far off it lands, from one
         // in the picture to another by how far apart in depth they are and across the screen.
         let far = farness(near)
         let flight = origin.map { 0.45 + 1.1 * abs(farness($0) - far) + 0.6 * far + simd_distance(start, point) / 2400 } ?? 0.45 + 1.4 * pow(far, 1.2)
-        pictureBalls.append(PictureBall(from: start, to: point, near: near, start: startSize, end: size, duration: flight, landed: landed, fromScreen: origin == nil))
+        pictureBalls.append(PictureBall(from: start, to: point, near: near, inFrontOfWallpaper: inFrontOfWallpaper, start: startSize, end: size, duration: flight, landed: landed, fromScreen: origin == nil))
         stirred()
     }
 

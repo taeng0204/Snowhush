@@ -63,7 +63,7 @@ final class SnowballFight {
     private let board = CATextLayer()
     private var boardShown = ""
     /// Told of each Command-click anywhere, where it was on the screens.
-    var clicked: (NSPoint) -> Void = { _ in }
+    var clicked: (NSPoint, Bool) -> Void = { _, _ in }
     /// Takes Command-clicks on the wallpaper, so that the desktop doesn't also get them.
     private var catcher: ClickCatcher?
     private var catching = false
@@ -77,7 +77,7 @@ final class SnowballFight {
         // came before it could.
         monitor = NSEvent.addGlobalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
             guard event.modifierFlags.contains(.command) else { return }
-            self?.clicked(NSEvent.mouseLocation)
+            self?.clicked(NSEvent.mouseLocation, false)
         }
         // The round shows as it changes, whether or not anything is moving.
         roomObserver = NotificationCenter.default.addObserver(forName: SnowballRoom.changed, object: nil, queue: .main) { [weak self] _ in
@@ -209,7 +209,8 @@ final class SnowballFight {
     private func catchClicks(over frame: NSRect) {
         if catcher?.frame != frame {
             catcher?.orderOut(nil)
-            let catcher = ClickCatcher(frame: frame) { [weak self] in self?.clicked(NSEvent.mouseLocation) }
+            // Delivered by our panel below normal windows: stale windowFrames must not reject this click.
+            let catcher = ClickCatcher(frame: frame) { [weak self] in self?.clicked(NSEvent.mouseLocation, true) }
             catcher.orderFrontRegardless()
             self.catcher = catcher
             catching = false
@@ -338,7 +339,7 @@ final class SnowballFight {
                 // At a friend's snowman, across the picture.
                 guard let struck = self?.figures[target] else { return }
                 let other = struck.bot
-                simulation.throwIntoPicture(from: hand, to: other.middle, near: other.near, size: other.height * 0.1, startSize: size, from: figure.bot.near) { [weak self] landed in
+                simulation.throwIntoPicture(from: hand, to: other.middle, near: other.near, size: other.height * 0.1, startSize: size, from: figure.bot.near, inFrontOfWallpaper: self?.ground?.inFront ?? false) { [weak self] landed in
                     other.hit(at: landed, now: CACurrentMediaTime())
                     simulation.puff(at: landed, near: other.near, size: other.height * 0.14)
                     self?.moveIfOwed(struck)
@@ -396,7 +397,7 @@ final class SnowballFight {
         let u = Float.random(in: Float.ulpOfOne..<1), v = Float.random(in: 0..<1)
         let spread = (-2 * log(u)).squareRoot() * stray
         let landing = point + SIMD2(cos(2 * .pi * v) * 0.3, sin(2 * .pi * v) * 0.25) * spread * height
-        simulation.throwIntoPicture(from: start, to: landing, near: near, size: size) { [weak self, unowned simulation] landed in
+        simulation.throwIntoPicture(from: start, to: landing, near: near, size: size, inFrontOfWallpaper: ground?.inFront ?? false) { [weak self, unowned simulation] landed in
             guard let self, let (id, figure) = figures.first(where: { $0.value.bot.contains(landed) && abs($0.value.bot.near - near) < 0.08 }) else { return false }
             // A hit on a friend counts only in a round still going, both standing; one that doesn't bursts on by.
             if id != Self.botID, !SnowballRoom.shared.hit(id) { return false }
@@ -438,7 +439,11 @@ private final class ClickCatcher: NSPanel {
     private final class Catching: NSView {
         var clicked: () -> Void = {}
         override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-        override func mouseDown(with event: NSEvent) { clicked() }
+        override func mouseDown(with event: NSEvent) {
+            // The panel's ignoresMouseEvents may lag a modifier change by a frame.
+            guard event.modifierFlags.contains(.command) else { return }
+            clicked()
+        }
     }
 
     init(frame: NSRect, clicked: @escaping () -> Void) {
