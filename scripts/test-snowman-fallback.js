@@ -1,0 +1,145 @@
+#!/usr/bin/env node
+// macOS + Xcode Command Line Tools only: node scripts/test-snowman-fallback.js
+// Compiles actual ground/fallback/step/click methods with UI-free collaborators.
+// Never launches Snowhush or creates a desktop window. No npm packages needed.
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const cp = require('node:child_process');
+const assert = require('node:assert/strict');
+const root = path.resolve(__dirname, '..');
+const picture = fs.readFileSync(path.join(root, 'Sources/Snowhush/PictureSnow.swift'), 'utf8');
+const snowman = fs.readFileSync(path.join(root, 'Sources/Snowhush/Snowman.swift'), 'utf8');
+function method(name) {
+  const start = picture.indexOf(name);
+  assert(start >= 0, 'missing method ' + name);
+  const open = picture.indexOf('{', start);
+  let level = 1, end = open + 1;
+  for (; level && end < picture.length; end++) {
+    if (picture[end] === '{') level++;
+    if (picture[end] === '}') level--;
+  }
+  assert.equal(level, 0);
+  return picture.substring(start, end).replace(/^private /, '');
+}
+// Lifecycle checks complement executable method tests, not an app integration test.
+assert(picture.includes('for desktop in desktops.values { desktop.read = false }'), 'depth-on must retry failed reads');
+assert(picture.includes('if simulation.keepsAwake { simulation.stirred() }'), 'fallback must wake idle renderer');
+assert(picture.indexOf('current = desktop') < picture.indexOf('if simulation.keepsAwake { simulation.stirred() }'), 'wake after desktop selection');
+assert(!picture.includes('let ground = fighting ?'), 'depth-off in-flight read must still retain ground');
+const endGround = snowman.indexOf("/// A snowman's pictures");
+assert(endGround > 0);
+const swift = `
+import AppKit
+import Metal
+import QuartzCore
+import simd
+struct WallpaperLight { var width: Int; var height: Int; var cell: Int; var pixels: Data }
+struct WallpaperTerrain { var width: Int; var height: Int; var cell: Int; var near: Data; var far: Float; var close: Float }
+struct WallpaperRelief { var width: Int; var height: Int; var cell: Int; var hold: Data; var near: Data }
+struct WallpaperScene { var light: WallpaperLight; var terrain: WallpaperTerrain; var relief: WallpaperRelief }
+enum Wallpaper { static let ground: Float = 0.2 }
+${snowman.substring(0, endGround)}
+final class Window { var backingScaleFactor: CGFloat = 2; var occlusionState: NSWindow.OcclusionState = [.visible] }
+final class Desktop { let window = Window(); var picture: Int?; var ground: SnowmanGround?; var fallbackGround: SnowmanGround?; var terrain: WallpaperTerrain? }
+struct Screen { var frame = CGRect(x: -1600, y: 200, width: 1600, height: 1200); var visibleFrame = CGRect(x: -1600, y: 270, width: 1600, height: 1100) }
+final class Simulation { var keepsAwake = false; var windowFrames: [SIMD4<Float>] = [] }
+final class Renderer { var reliefTexture: MTLTexture? }
+final class SnowballRoom { static let shared = SnowballRoom(); var me: String? }
+final class Fight {
+    var main = false; var steps = 0; var rounds = 0; var placed: SnowmanGround?; var usedRelief: MTLTexture?
+    var thrown: (SIMD2<Float>, Float)?
+    func showRound(in window: Window) { rounds += 1 }
+    func place(in window: Window, ground: SnowmanGround, now: Double) { placed = ground }
+    func step(now: Double, relief: MTLTexture, screen: SIMD2<Float>, scale: CGFloat, covers: [SIMD4<Float>], visible: Bool) { steps += 1; usedRelief = relief }
+    func figure(at point: SIMD2<Float>) -> (id: String, near: Float)? { nil }
+    func throwBall(at point: SIMD2<Float>, near: Float, size: Float, screenWidth: Float) { thrown = (point, near) }
+}
+final class Harness {
+    let device: MTLDevice; var screen = Screen(); var current: Desktop? = Desktop()
+    var wanted = true; var depth = true; var active = true; var loaded: Int?
+    var displayID = CGMainDisplayID(); let renderer = Renderer(); let simulation = Simulation()
+    var fallbackRelief: MTLTexture?; var fight: Fight?
+    init(_ device: MTLDevice) { self.device = device }
+    func makeFight() -> Fight { if let fight { return fight }; let f = Fight(); fight = f; return f }
+    func endFight() { fight = nil; simulation.keepsAwake = false }
+    ${method('private func fightGround(')}
+    ${method('private func neutralRelief(')}
+    ${method('func stepFight()')}
+    ${method('private func clicked(')}
+}
+// The strip needs neither a wallpaper nor a GPU, has walkable connected cells,
+// neutral lighting and valid depths, and respects bottom offsets on Retina sizes.
+for size in [CGSize(width: 1440, height: 900), CGSize(width: 3024, height: 1964)] {
+    for bottom: Float in [0, 70] {
+        let ground = SnowmanGround(stripOn: nil, screen: size, bottom: bottom)
+        assert(ground.inFront)
+        let cells = ground.near.indices.filter { ground.near[$0] >= 0 }
+        assert(cells.count > 60)
+        for i in cells {
+            let c = SIMD2(i % ground.width, i / ground.width)
+            let p = ground.point(of: c)
+            assert(p.y >= bottom + 12 && p.y <= bottom + 60)
+            assert(ground.cell(at: p) == c)
+            assert(abs(ground.near(at: p) - ground.near[i]) < 0.0001)
+            assert(ground.height(near: ground.near[i]) > 0)
+            assert(ground.tint(at: p) == SIMD3<Float>(repeating: 1))
+        }
+        var random = SystemRandomNumberGenerator()
+        let start = ground.anywhere(using: &random, middling: true)!
+        let goal = ground.anywhere(using: &random, middling: false, with: start)!
+        assert(start == goal || !ground.path(from: start, to: goal).isEmpty)
+    }
+}
+print("PASS: no-scene ground geometry, neutral light, spawning and paths")
+if let device = MTLCreateSystemDefaultDevice() {
+    let h = Harness(device), d = h.current!
+    let first = h.fightGround(on: d)
+    for _ in 0..<20 { assert(h.fightGround(on: d).id == first.id); h.stepFight() }
+    assert(h.fight!.steps == 20 && h.fight!.rounds == 0 && h.simulation.keepsAwake)
+    let relief = h.neutralRelief()!
+    assert((relief as AnyObject) === (h.neutralRelief()! as AnyObject))
+    var bytes = [UInt8](repeating: 9, count: 4)
+    bytes.withUnsafeMutableBytes { relief.getBytes($0.baseAddress!, bytesPerRow: 4, from: MTLRegionMake2D(0, 0, 1, 1), mipmapLevel: 0) }
+    assert(bytes == [255, 0, 0, 0])
+    // Global-to-display coordinates on an offset display, with no terrain.
+    let p = CGPoint(x: h.screen.frame.minX + 800, y: h.screen.frame.minY + 100)
+    h.clicked(at: p)
+    assert(h.fight!.thrown!.0 == SIMD2<Float>(800, 100))
+    assert(abs(h.fight!.thrown!.1 - first.near(at: SIMD2(800, 100))) < 0.0001)
+    h.fight!.thrown = nil
+    h.simulation.windowFrames = [SIMD4(700, 80, 900, 120)]
+    h.clicked(at: p); assert(h.fight!.thrown == nil)
+    h.simulation.windowFrames = []
+    // A valid scene's real ground must win, even if its GPU relief is absent.
+    let near = Data(repeating: 166, count: 200 * 150)
+    let light = WallpaperLight(width: 1, height: 1, cell: 1, pixels: Data([180, 190, 200, 255]))
+    let terrain = WallpaperTerrain(width: 200, height: 150, cell: 8, near: near, far: 0.4, close: 0.9)
+    let scene = WallpaperScene(light: light, terrain: terrain, relief: WallpaperRelief(width: 200, height: 150, cell: 8, hold: Data(repeating: 255, count: near.count), near: near))
+    let real = SnowmanGround(scene: scene, screen: h.screen.frame.size)!
+    assert(!real.inFront); d.ground = real; d.terrain = terrain; d.picture = 7; h.loaded = 7
+    h.stepFight(); assert(h.fight!.placed!.id == real.id)
+    let custom = device.makeTexture(descriptor: MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm, width: 1, height: 1, mipmapped: false))!
+    h.renderer.reliefTexture = custom; h.stepFight()
+    assert((h.fight!.usedRelief! as AnyObject) === (custom as AnyObject))
+    h.loaded = 8; h.stepFight()
+    assert((h.fight!.usedRelief! as AnyObject) === (relief as AnyObject))
+    SnowballRoom.shared.me = "local-test"; h.displayID = CGMainDisplayID() &+ 1; h.stepFight(); assert(!h.fight!.main)
+    h.displayID = CGMainDisplayID(); h.stepFight(); assert(h.fight!.main)
+    h.depth = false; h.stepFight(); assert(h.fight == nil && !h.simulation.keepsAwake)
+    h.depth = true; h.active = false; h.stepFight(); assert(h.fight == nil)
+    h.active = true; h.wanted = false; h.stepFight(); assert(h.fight == nil)
+    print("PASS: missing picture/scene/texture, stable identity, Metal pixels/cache, clicks/covers, real ground/relief priority, stale relief, room display selection, stop guards")
+} else {
+    print("SKIP: Metal-dependent step/click tests (no GPU available)")
+}
+`;
+const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'snowhush-fallback-'));
+try {
+  const file = path.join(temp, 'main.swift');
+  fs.writeFileSync(file, swift);
+  cp.execFileSync('xcrun', ['swift', file], { stdio: 'inherit' });
+  console.log('PASS: lifecycle source guards (depth retry, idle wake, desktop ordering)');
+} finally {
+  fs.rmSync(temp, { recursive: true, force: true });
+}
