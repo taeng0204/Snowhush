@@ -79,6 +79,8 @@ final class PictureSnow {
         var light: WallpaperLight?
         /// Where a snowman can walk in its picture, for a snowball fight.
         var ground: SnowmanGround?
+        /// Stable across failed or pending wallpaper reads; remade only when the display is fitted.
+        var fallbackGround: SnowmanGround?
         var front: Surface?
         /// The picture shown before `front`, kept to draw the next one into.
         var back: Surface?
@@ -123,6 +125,8 @@ final class PictureSnow {
     /// the new one that long.
     private var storeWatch: DispatchSourceFileSystemObject?
     private var fight: SnowballFight?
+    /// A clear, one-pixel relief for snowmen when the wallpaper has no usable depth texture.
+    private var fallbackRelief: MTLTexture?
     private var fireworks: FireworksLayer?
     /// Hit by a friend while no snowman can stand in the wallpaper shown: the snowball comes all the same.
     private var hitObserver: NSObjectProtocol?
@@ -152,7 +156,17 @@ final class PictureSnow {
 
     /// The flakes fall into the picture's depth and snowmen walk its ground: Deep Interaction.
     var depth = true {
-        didSet { simulation.pictureDepth = depth }
+        didSet {
+            simulation.pictureDepth = depth
+            guard depth != oldValue else { return }
+            if depth {
+                // Retry a failed read, including one made while only wallpaper frost was wanted.
+                for desktop in desktops.values { desktop.read = false }
+                look()
+            } else {
+                endFight()
+            }
+        }
     }
 
     /// The wallpaper is read at all: for its snow, its depth or both.
@@ -199,6 +213,9 @@ final class PictureSnow {
         for desktop in desktops.values {
             desktop.window.setFrame(screen.frame, display: false)
             desktop.level = -1
+            desktop.fallbackGround = nil
+            desktop.ground = nil
+            desktop.read = false
         }
         asked = false
         look()
@@ -316,8 +333,10 @@ final class PictureSnow {
             endFight()
             return
         }
-        guard let ground = desktop.ground, loaded == desktop.picture, let relief = renderer.reliefTexture else {
-            // No ground in this wallpaper for a snowman to stand on: in a room, the round still shows on the desktop.
+        let ground = fightGround(on: desktop)
+        let pictureRelief = loaded == desktop.picture ? renderer.reliefTexture : nil
+        guard let relief = pictureRelief ?? neutralRelief() else {
+            // Even a one-pixel Metal allocation can fail: keep the room board in that case.
             if SnowballRoom.shared.me != nil {
                 let fight = makeFight()
                 fight.main = displayID == CGMainDisplayID()
@@ -357,6 +376,32 @@ final class PictureSnow {
         return true
     }
 
+    /// Wallpaper discovery, scene reading and GPU upload may each fail independently.
+    /// Keep one strip per desktop rather than changing its identity (and respawning figures) every frame.
+    private func fightGround(on desktop: Desktop) -> SnowmanGround {
+        if let ground = desktop.ground { return ground }
+        if let ground = desktop.fallbackGround { return ground }
+        let ground = SnowmanGround(stripOn: nil, screen: screen.frame.size,
+                                   bottom: Float(screen.visibleFrame.minY - screen.frame.minY))
+        desktop.fallbackGround = ground
+        return ground
+    }
+
+    private func neutralRelief() -> MTLTexture? {
+        if let fallbackRelief { return fallbackRelief }
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm, width: 1, height: 1, mipmapped: false)
+        descriptor.usage = .shaderRead
+        descriptor.storageMode = .shared
+        guard let texture = device.makeTexture(descriptor: descriptor) else { return nil }
+        // Alpha is wallpaper nearness. Zero means nothing hides a snowman.
+        let pixel: [UInt8] = [255, 0, 0, 0]
+        pixel.withUnsafeBytes {
+            texture.replace(region: MTLRegionMake2D(0, 0, 1, 1), mipmapLevel: 0, withBytes: $0.baseAddress!, bytesPerRow: 4)
+        }
+        fallbackRelief = texture
+        return texture
+    }
+
     private func makeFight() -> SnowballFight {
         if let fight { return fight }
         let fight = SnowballFight(device: device, simulation: simulation)
@@ -373,19 +418,20 @@ final class PictureSnow {
 
     /// A Command-click: over the wallpaper shown, where nothing is in front of it, a snowball goes into the picture.
     private func clicked(at mouse: NSPoint) {
-        guard let desktop = current, let ground = desktop.ground, let fight, screen.visibleFrame.contains(mouse) else { return }
+        guard let desktop = current, let fight, screen.visibleFrame.contains(mouse) else { return }
+        let ground = fightGround(on: desktop)
         let frame = screen.frame
         let point = SIMD2(Float(mouse.x - frame.minX), Float(mouse.y - frame.minY))
         guard !simulation.windowFrames.contains(where: { point.x >= $0.x && point.x <= $0.z && point.y >= $0.y && point.y <= $0.w }) else { return }
         let near: Float
         if let figure = fight.figure(at: point) {
             near = figure.near
-        } else if let terrain = desktop.terrain, terrain.cell > 0 {
+        } else if !ground.inFront, let terrain = desktop.terrain, terrain.cell > 0 {
             let x = min(max(Int(point.x) / terrain.cell, 0), terrain.width - 1)
             let y = min(max(Int(Float(frame.height) - point.y) / terrain.cell, 0), terrain.height - 1)
             near = Float(terrain.near[terrain.near.startIndex + y * terrain.width + x]) / 255
         } else {
-            return
+            near = ground.near(at: point)
         }
         fight.throwBall(at: point, near: near, size: ground.height(near: max(near, ground.far)) * 0.1, screenWidth: Float(frame.width))
     }
@@ -545,10 +591,6 @@ final class PictureSnow {
     /// snow that has changed, which is drawn. With nothing falling, lying or melting it rests until woken.
     private func look() {
         guard wanted, active, let desktop = desktopShowing() else { return }
-        // A snowman walking in the picture keeps the snow's frames coming, which may have come to rest before; with no
-        // ground for one, a room's round is shown all the same.
-        if desktop.ground != nil, !simulation.keepsAwake { simulation.stirred() }
-        if desktop.ground == nil, SnowballRoom.shared.me != nil { stepFight() }
         if desktop !== current {
             // Each desktop has snow of its own: the one left keeps what lay in it, and the one come to has been
             // snowed on for as long as it was away. One never shown before starts with what lies in this one.
@@ -576,23 +618,30 @@ final class PictureSnow {
                 asked = false
             }
         }
+        // Start the fight even without a wallpaper URL or a successful scene read. Do this after
+        // selecting the current desktop so a Space switch never wakes the previous one's fight.
+        if depth {
+            stepFight()
+            if simulation.keepsAwake { simulation.stirred() }
+        }
         if wallpaperMayHaveChanged() { ask(for: desktop) }
         // The wallpaper is read when it is new, and again when the renderer has since drawn another desktop's: off
         // the main thread, by another run of the app the first time and from what that kept after.
         if let picture = desktop.picture, !reading, !desktop.read || (desktop.terrain != nil && loaded != picture) {
             reading = true
             let columnWidth = simulation.columnWidth
-            let size = screen.frame.size, fighting = depth
+            let size = screen.frame.size
             let bottom = Float(screen.visibleFrame.minY - screen.frame.minY)
             Self.lookout.async { [weak self, weak desktop] in
                 let scene = Wallpaper.sceneReadApart(in: picture, columnWidth: columnWidth)
                 // With no ground in the picture, snowmen walk a strip along the bottom of the screen.
-                let ground = fighting ? scene.map { SnowmanGround(scene: $0, screen: size) ?? SnowmanGround(stripOn: $0, screen: size, bottom: bottom) } : nil
+                let ground = scene.map { SnowmanGround(scene: $0, screen: size) ?? SnowmanGround(stripOn: $0, screen: size, bottom: bottom) }
                 DispatchQueue.main.async {
                     guard let self else { return }
                     self.reading = false
                     // Read for a wallpaper the desktop no longer shows, it is dropped, and the one it shows now read.
-                    if let desktop, desktop.picture == picture {
+                    if let desktop, desktop.picture == picture, self.screen.frame.size == size,
+                       Float(self.screen.visibleFrame.minY - self.screen.frame.minY) == bottom {
                         desktop.read = true
                         desktop.terrain = scene?.terrain
                         desktop.light = scene?.light

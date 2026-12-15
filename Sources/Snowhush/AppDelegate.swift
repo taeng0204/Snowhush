@@ -85,7 +85,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, SPUSta
             return
         }
 
-        updater = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: self)
+        // A community fork must not offer upstream binaries that overwrite its fixes.
+        let communityBuild = Bundle.main.object(forInfoDictionaryKey: "SnowhushFriendsBuild") as? Bool == true
+        updater = SPUStandardUpdaterController(startingUpdater: !communityBuild, updaterDelegate: nil, userDriverDelegate: self)
         statusItem = makeStatusItem()
         updateStatusIcon()
         refreshHalloween()
@@ -283,8 +285,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, SPUSta
         settings.addItem(.separator())
         settings.addItem(.sectionHeader(title: tr("general")))
         loginItem = toggle(tr("login"), #selector(toggleOpenAtLogin), to: settings)
-        let updates = settings.addItem(withTitle: tr("updates"), action: #selector(SPUStandardUpdaterController.checkForUpdates(_:)), keyEquivalent: "")
-        updates.target = updater
+        if Bundle.main.object(forInfoDictionaryKey: "SnowhushFriendsBuild") as? Bool != true {
+            let updates = settings.addItem(withTitle: tr("updates"), action: #selector(SPUStandardUpdaterController.checkForUpdates(_:)), keyEquivalent: "")
+            updates.target = updater
+        }
         menu.addItem(withTitle: tr("settings"), action: nil, keyEquivalent: "").submenu = settings
         add(tr("support"), #selector(openSponsors), to: menu).attributedTitle = Self.supportTitle
         menu.addItem(withTitle: tr("quit"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")

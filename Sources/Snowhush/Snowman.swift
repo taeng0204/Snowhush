@@ -24,8 +24,9 @@ struct SnowmanGround {
     private static let cellPoints = 8
 
     /// For a wallpaper with no ground to walk: a strip along the bottom of the screen, above the Dock (`bottom` points
-    /// up), as if on the snow drift there, as deep as the middle of a picture.
-    init(stripOn scene: WallpaperScene, screen size: CGSize, bottom: Float) {
+    /// up), as if on the snow drift there, as deep as the middle of a picture. No scene is needed;
+    /// without one the strip is neutrally lit, including while wallpaper discovery or depth reading fails.
+    init(stripOn scene: WallpaperScene?, screen size: CGSize, bottom: Float) {
         let cell = Float(Self.cellPoints)
         let screen = SIMD2(Float(size.width), Float(size.height))
         let width = max(Int(screen.x / cell), 1), height = max(Int(screen.y / cell), 1)
@@ -49,7 +50,7 @@ struct SnowmanGround {
         group = near.map { $0 >= 0 ? 0 : -1 }
         far = 0.6
         close = 1.2
-        light = scene.light
+        light = scene?.light ?? WallpaperLight(width: 1, height: 1, cell: 1, pixels: Data([255, 255, 255, 255]))
         inFront = true
     }
 
