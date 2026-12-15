@@ -1,3 +1,11 @@
+# Snowhush Friends: macOS snowball fallback
+
+Unofficial noncommercial community fork. **[Download and installation / 설치 안내](FRIENDS.md)** · **[Releases](https://github.com/taeng0204/Snowhush/releases)**
+
+Adds a wallpaper-independent fallback for missing snowmen. macOS 14+, Apple silicon and Intel. Ad-hoc signed, not notarized; live two-Mac play is not yet verified. Original project documentation follows.
+
+---
+
 <p align="center">
   <a href="https://snowhush.app"><img src="site/assets/icon-512.png" width="128" height="128" alt="Snowhush icon"></a>
 </p>

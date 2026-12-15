@@ -1,0 +1,52 @@
+# Snowhush Friends 0.15.1-friends.1
+
+Noncommercial community fork of https://github.com/mbezruchko/Snowhush
+Source and releases: https://github.com/taeng0204/Snowhush
+
+## 설치 / Install
+
+- macOS 14 이상, Apple Silicon과 Intel 공용 / macOS 14+, universal arm64 + x86_64
+- 원본 Snowhush를 먼저 완전히 종료하세요. 두 앱을 동시에 실행하지 마세요.
+- DMG를 열고 **Snowhush Friends.app**을 **Applications**로 드래그하세요.
+- 또는 ZIP을 풀고 앱을 Applications에 복사하세요.
+- 수정본은 별도 앱 ID를 사용하므로 원본 설정을 변경하지 않습니다.
+- 이 앱은 ad-hoc 서명된 커뮤니티 빌드이며 Apple 공증을 받지 않았습니다. macOS가 실행을 차단하면, 다운로드 출처와 SHA-256을 확인한 다음 **시스템 설정 → 개인정보 보호 및 보안 → 그래도 열기**를 사용하세요. 보안 기능을 전체 해제할 필요는 없습니다.
+- Quit the original Snowhush first; do not run both versions at once. Drag the app to Applications. This community build is ad-hoc signed, not Apple-notarized. If blocked, verify the source/checksum and use System Settings → Privacy & Security → Open Anyway. Do not disable Gatekeeper globally.
+
+## 친구와 눈싸움 / Play with a friend
+
+1. 두 사람 모두 Snowhush Friends를 실행하세요.
+2. Settings → Deep Interaction을 켜세요.
+3. 한 사람이 Snowball Fight → Invite Friends로 링크를 공유하세요.
+4. 친구는 링크를 복사하고 수정본 메뉴의 Join from Clipboard를 선택하세요. 원본도 설치되어 있다면 링크를 직접 여는 대신 이 방법을 권장합니다.
+5. 배경화면에 보이는 상대 눈사람을 ⌘ Command + 클릭해서 맞히세요.
+6. 멀티플레이 상대는 macOS 주 디스플레이에 표시됩니다. 빈 보조 모니터가 아니라 주 디스플레이를 확인하세요.
+
+Both players should run this build. Enable Deep Interaction, invite a friend, then join from the clipboard in Snowhush Friends. Command-click a snowman on the main display. Joining a room alone does not mean a peer has connected; check that the other player appears in the menu.
+
+## 수정 범위 / Scope
+
+배경화면 파일/깊이 분석/지형/깊이 텍스처가 준비되지 않아도 화면 아래 평면에 눈사람이 표시되도록 대체 경로를 추가합니다. 분석이 성공하면 기존 배경 지형을 사용합니다. 네트워크 프로토콜은 변경하지 않습니다. 원본 자동 업데이트는 비활성화합니다.
+
+Adds a screen-bottom fallback independent of wallpaper scene/depth availability, while retaining normal scene terrain when available. Room protocol is unchanged. Upstream automatic/manual updates are disabled for this fork so they cannot overwrite it.
+
+## 검증 한계 / Verification limits
+
+빌드/회귀 테스트 통과는 실제 두 Mac 사이의 눈사람 표시와 네트워크 연결 성공을 보장하지 않습니다. 실제 친구 간 연결은 별도 검증이 필요합니다.
+
+Automated checks and a successful build are not a substitute for a live two-Mac multiplayer test. A verified fix for every upstream issue is not claimed.
+
+## Build
+
+Requires Xcode command-line tools, Rust, and both Apple Rust targets:
+
+```sh
+rustup target add aarch64-apple-darwin x86_64-apple-darwin
+./scripts/package-friends.sh
+```
+
+## License
+
+Required Notice: Copyright 2026 Mykhailo Bezruchko (https://github.com/mbezruchko/Snowhush)
+
+PolyForm Noncommercial 1.0.0. Keep LICENSE and this required notice when sharing. Upstream notices and third-party model licenses remain bundled. This is an unofficial fork, not an upstream release.
