@@ -14,6 +14,11 @@ mkdir -p build/net
 lipo -create net/target/{aarch64,x86_64}-apple-darwin/release/libsnowhush_net.a -output build/net/libsnowhush_net.a
 
 flags=(-c release --arch arm64 --arch x86_64)
+# SwiftPM cannot create a nested sandbox inside some already-sandboxed build runners.
+# This affects only SwiftPM manifest evaluation, not the enclosing runner sandbox.
+if [[ "${SWIFTPM_DISABLE_SANDBOX:-0}" == 1 ]]; then
+    flags+=(--disable-sandbox)
+fi
 swift build "${flags[@]}"
 products="$(swift build "${flags[@]}" --show-bin-path)"
 

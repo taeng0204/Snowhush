@@ -42,8 +42,10 @@ Requires Xcode command-line tools, Rust, and both Apple Rust targets:
 
 ```sh
 rustup target add aarch64-apple-darwin x86_64-apple-darwin
-./scripts/package-friends.sh
+zsh scripts/package-friends.sh
 ```
+
+For an already-sandboxed runner that cannot start a nested SwiftPM sandbox, use `SWIFTPM_DISABLE_SANDBOX=1 zsh scripts/package-friends.sh`. This does not disable the enclosing OS runner sandbox.
 
 ## License
 
