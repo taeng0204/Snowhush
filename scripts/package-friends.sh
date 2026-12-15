@@ -21,6 +21,12 @@ ditto "$app" "$stage/Snowhush Friends.app"
 ln -s /Applications "$stage/Applications"
 cp FRIENDS.md "$stage/READ-ME.md"
 cp LICENSE "$stage/LICENSE.txt"
-hdiutil create -volname 'Snowhush Friends' -srcfolder "$stage" -ov -format UDZO "dist/$base.dmg"
-(cd dist && shasum -a 256 "$base.dmg" "$base.zip" > SHA256SUMS.txt)
-echo "Packages: dist/$base.dmg and dist/$base.zip"
+if hdiutil create -volname 'Snowhush Friends' -srcfolder "$stage" -ov -format UDZO "dist/$base.dmg"; then
+    (cd dist && shasum -a 256 "$base.dmg" "$base.zip" > SHA256SUMS.txt)
+else
+    # Disk-image device access is unavailable in some build runners. The ZIP is sufficient.
+    rm -f "dist/$base.dmg"
+    (cd dist && shasum -a 256 "$base.zip" > SHA256SUMS.txt)
+    echo 'DMG unavailable on this runner; distribute the verified ZIP instead.'
+fi
+echo "Package: dist/$base.zip"
